@@ -10,6 +10,22 @@ let hourStars = []        // 12 objects: { x, y, phase }
 let minuteClusters = []   // 12 objects: { cx, cy, phase, subDots:[{x,y},...] }
 let bgStars = []          // ~150 tiny background stars: { x, y, size, phase }
 
+// Classical Arabic/Urdu names of the 12 zodiac constellations (Noto Nastaliq hover labels)
+const CONSTELLATION_NAMES = [
+  'الحَمَل',      // 1  Aries      — حمل
+  'الثَّوْر',     // 2  Taurus     — ثور
+  'الجَوْزَاء',   // 3  Gemini     — جوزا
+  'السَّرَطَان',   // 4  Cancer     — سرطان
+  'الأَسَد',      // 5  Leo        — اسد
+  'السُّنْبُلَة',  // 6  Virgo      — سنبلہ
+  'الْمِيزَان',   // 7  Libra      — میزان
+  'العَقْرَب',    // 8  Scorpio    — عقرب
+  'القَوْس',      // 9  Sagittarius — قوس
+  'الجَدْي',      // 10 Capricorn  — جدی
+  'الدَّلْو',     // 11 Aquarius   — دلو
+  'الحُوت'        // 12 Pisces     — حوت
+]
+
 // Shooting star state — one at a time
 let shootingStar = { active: false }
 let lastShootTime         // millis() snapshot used to count 5-second intervals
@@ -173,17 +189,21 @@ function drawCluster(cluster, state, litCount) {
     return
   }
 
-  // Draw thin lines between the lit sub-dots
-  push()
-  stroke(80, 150, 220, 80)
-  strokeWeight(0.8)
-  noFill()
+  // Pick the colour palette for this cluster state
+  // full = bright teal, partial = vivid violet
+  let clusterCol = state === 'full' ? [60, 230, 200] : [200, 80, 255]
+
+  // Draw gradient lines between the lit sub-dots
   for (let i = 0; i < litCount - 1; i++) {
     let a = cluster.subDots[i]
     let bDot = cluster.subDots[i + 1]
-    line(a.x, a.y, bDot.x, bDot.y)
+    // Gradient runs from the cluster colour to a slightly lighter/shifted tint
+    let endCol = state === 'full' ? [120, 255, 220] : [240, 140, 255]
+    drawGradientLine(a.x, a.y, bDot.x, bDot.y,
+      clusterCol, 110,
+      endCol,     110,
+      0.8)
   }
-  pop()
 
   // Draw each sub-dot
   for (let i = 0; i < cluster.subDots.length; i++) {
@@ -191,9 +211,7 @@ function drawCluster(cluster, state, litCount) {
     let lit = i < litCount
 
     if (lit) {
-      let col = state === 'full'
-        ? [130, 200, 255]   // bright blue for full clusters
-        : [80, 150, 200]    // muted blue for partial cluster
+      let col = clusterCol
       drawGlow(dot.x, dot.y, 6 * b, col[0], col[1], col[2])
     } else {
       push()
@@ -215,30 +233,26 @@ function drawConnectionLines(h, m) {
   // Active cluster count = full clusters + 1 if there's a remainder
   let activeClusters = fullClusters + (remainder > 0 ? 1 : 0)
 
-  // --- Tier 1: hour star to hour star (thick gold) ---
-  push()
-  stroke(255, 230, 140, 180)
-  strokeWeight(2.5)
-  noFill()
+  // --- Tier 1: hour star to hour star (gradient gold → deep orange) ---
   for (let i = 0; i < h - 1; i++) {
     let a = hourStars[i]
     let b = hourStars[i + 1]
-    line(a.x, a.y, b.x, b.y)
+    drawGradientLine(a.x, a.y, b.x, b.y,
+      [255, 200, 60],  200,   // warm gold at start
+      [255, 110, 30],  200,   // deep orange at end
+      2.5)
   }
-  pop()
 
-  // --- Tier 2: last active hour star → each active minute cluster (medium, blue-white) ---
+  // --- Tier 2: last active hour star → each active minute cluster (gradient gold → teal) ---
   if (h > 0 && activeClusters > 0) {
     let lastHour = hourStars[h - 1]
-    push()
-    stroke(100, 180, 255, 120)
-    strokeWeight(1.2)
-    noFill()
     for (let i = 0; i < activeClusters; i++) {
       let cl = minuteClusters[i]
-      line(lastHour.x, lastHour.y, cl.cx, cl.cy)
+      drawGradientLine(lastHour.x, lastHour.y, cl.cx, cl.cy,
+        [255, 200, 60],  150,   // gold at the hour-star end
+        [60, 230, 200],  150,   // teal at the minute-cluster end
+        1.2)
     }
-    pop()
   }
 }
 
@@ -353,6 +367,22 @@ function drawGlow(x, y, size, r, g, b) {
   drawingContext.shadowBlur = 0
 }
 
+// Draw a line with a linear gradient between two RGBA colours.
+// col1/col2 are [r,g,b] arrays; alpha1/alpha2 are 0–255.
+function drawGradientLine(x1, y1, x2, y2, col1, alpha1, col2, alpha2, weight) {
+  let grad = drawingContext.createLinearGradient(x1, y1, x2, y2)
+  grad.addColorStop(0, `rgba(${col1[0]},${col1[1]},${col1[2]},${(alpha1/255).toFixed(3)})`)
+  grad.addColorStop(1, `rgba(${col2[0]},${col2[1]},${col2[2]},${(alpha2/255).toFixed(3)})`)
+  drawingContext.save()
+  drawingContext.strokeStyle = grad
+  drawingContext.lineWidth = weight
+  drawingContext.beginPath()
+  drawingContext.moveTo(x1, y1)
+  drawingContext.lineTo(x2, y2)
+  drawingContext.stroke()
+  drawingContext.restore()
+}
+
 // Returns true if point (x,y) is within minDist of any point in the array
 function isOverlapping(x, y, arr, minDist) {
   for (let p of arr) {
@@ -398,18 +428,20 @@ function mouseMoved() {
 }
 
 // We draw hover labels at the end of drawHourStars, so let's handle it in draw()
-// Override: extend drawHourStars to check proximity
+// Renders the classical Arabic constellation name in Noto Nastaliq above the active star.
 function drawHourStarLabels(activeCount) {
   for (let i = 0; i < activeCount; i++) {
     let s = hourStars[i]
     if (dist(mouseX, mouseY, s.x, s.y) < 24) {
-      push()
-      fill(255, 240, 180, 220)
-      noStroke()
-      textSize(11)
-      textAlign(CENTER, BOTTOM)
-      text(`Hour ${i + 1}`, s.x, s.y - 10)
-      pop()
+      drawingContext.save()
+      drawingContext.font = '400 22px "Noto Nastaliq Urdu"'
+      drawingContext.textAlign = 'center'
+      drawingContext.direction = 'rtl'
+      drawingContext.shadowBlur = 14
+      drawingContext.shadowColor = 'rgba(255, 200, 60, 0.9)'
+      drawingContext.fillStyle = 'rgba(255, 240, 185, 0.95)'
+      drawingContext.fillText(CONSTELLATION_NAMES[i], s.x, s.y - 14)
+      drawingContext.restore()
     }
   }
 }
@@ -441,7 +473,7 @@ function drawHourStars(activeCount) {
     let b = twinkleBrightness(s.phase, 0.025)
 
     if (active) {
-      drawGlow(s.x, s.y, 10 * b, 255, 220, 100)
+      drawGlow(s.x, s.y, 10 * b, 255, 200, 60)
     } else {
       push()
       noStroke()
